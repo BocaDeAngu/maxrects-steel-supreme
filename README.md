@@ -19,7 +19,7 @@ npm install github:BocaDeAngu/maxrects-steel-supreme
 ## API
 
 ```js
-const { nest } = require('maxrects-steel-supreme');
+const { nest, nestCircles } = require('maxrects-steel-supreme'); // nestCircles: circle packing p/ discos/anéis (v0.2.0+)
 
 const result = nest(
   [
@@ -222,6 +222,19 @@ Each sheet descriptor supports:
 | `label` | `string` | `''` | Display label (carried through to result) |
 | `material` | `string` | `''` | Material name — used by `filterMaterial` |
 | `espessura_mm` | `number` | `0` | Thickness (mm) — used by weight/time calc and `filterEspessura` |
+
+---
+
+### `nestCircles(circles, sheetW, sheetH, opts)` — v0.2.0+
+
+Circle packing real p/ discos e anéis: tangência entre discos + contorno da
+chapa (bottom-left, maior nº de contatos primeiro). Peças
+`{ d | d_ext, d_int?, kind?: 'disc' | 'ring', quantity?, label?, material?, espessura_mm?, origem_id? }`.
+Saída por peça: `{ cx, cy, r, d_ext, d_int, kind, forma, area (πr² real, anel
+desconta o furo), perimetro_mm (π·D, anel soma o furo), peso_kg, tempo_corte_min }`
++ campos bbox compatíveis (`x, y, width, height = D`) p/ leitores v:1.
+Só chapa retangular — descritor poligonal (`freeRects`) é pulado (peças a
+`unplaced`). Sem retalhos (`retalhos: []` — void irregular entre círculos).
 
 ---
 

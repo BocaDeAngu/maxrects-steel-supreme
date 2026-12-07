@@ -9,4 +9,5 @@
  */
 
 const { nest } = require('./src/maxrects');
-module.exports = { nest };
+const { nestCircles } = require('./src/circleNest'); // 0819.2: circle packing real p/ discos/anéis
+module.exports = { nest, nestCircles };
