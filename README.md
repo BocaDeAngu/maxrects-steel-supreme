@@ -228,7 +228,7 @@ Each sheet descriptor supports:
 ### `nestCircles(circles, sheetW, sheetH, opts)` — v0.2.0+
 
 Circle packing real p/ discos e anéis: tangência entre discos + contorno da
-chapa (bottom-left, maior nº de contatos primeiro). Peças
+chapa (bottom-left, apoios — chão/paredes, teto não conta — primeiro). Peças
 `{ d | d_ext, d_int?, kind?: 'disc' | 'ring', quantity?, label?, material?, espessura_mm?, origem_id? }`.
 Saída por peça: `{ cx, cy, r, d_ext, d_int, kind, forma, area (πr² real, anel
 desconta o furo), perimetro_mm (π·D, anel soma o furo), peso_kg, tempo_corte_min }`

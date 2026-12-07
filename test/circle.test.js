@@ -113,3 +113,18 @@ test('borda desloca centros sem estourar', (assert) => {
   }
   assertNoOverlapCircles(r.sheets[0].pieces.map(p => ({ ...p, cx: p.cx - 50, cy: p.cy - 50, x: p.x - 50, y: p.y - 50 })), 2900, 1100, 0, assert);
 });
+
+test('0819.2.1: varre a largura primeiro (2º disco estende a fileira, não escala o canto)', (assert) => {
+  const r = nestCircles([{ d: 1000 }, { d: 1000 }], 4000, 2000, {});
+  assert.strictEqual(r.sheets.length, 1);
+  const pos = r.sheets[0].pieces.map(p => [p.cx, p.cy]);
+  assert.deepStrictEqual(pos, [[500, 500], [1500, 500]]);
+});
+
+test('0819.2.1: fileira de baixo enche antes de subir (8 discos em 4000x2000)', (assert) => {
+  const r = nestCircles([{ d: 1000, quantity: 8 }], 4000, 2000, {});
+  assert.strictEqual(r.unplaced, 0);
+  const base0 = r.sheets[0].pieces.filter(p => Math.abs(p.cy - 500) < 1e-6).length;
+  assert.strictEqual(base0, 4, `fileira de baixo incompleta: ${JSON.stringify(r.sheets[0].pieces.map(p => [p.cx, p.cy]))}`);
+  assertNoOverlapCircles(r.sheets[0].pieces, 4000, 2000, 0, assert);
+});

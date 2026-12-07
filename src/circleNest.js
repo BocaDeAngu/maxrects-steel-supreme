@@ -79,11 +79,12 @@ function dentro(cx, cy, r, effW, effH) {
  * Posição do disco de raio r sobre o bin (effW × effH).
  * Candidatos: origem; encostado no chão/parede tangente a 1 colocado;
  * tangente a 2 colocados (interseção de 2 círculos). Seleção: MAIOR nº de
- * contatos primeiro (disco tangente + borda encostada), desempate por
- * menor (y, x). O nº de contatos trava a grade 2×2 que o bottom-left puro
- * perde (3º disco Ø1000 em 2000×2000: o ponto (1000,1366) tem y menor mas
- * só 2 contatos e bloqueia o 4º; (500,1500)/(1500,1500) têm 3 e fecham
- * a grade em 1 chapa). Retorna {cx,cy} ou null.
+ * APOIOS primeiro (chão + paredes, teto não conta — 0819.2.1), desempate por
+ * menor (y, x) e maior nº total de contatos. Apoios antes de contatos mantém
+ * a varredura da largura (padrão do nesting) e ainda trava a grade 2×2 que o
+ * bottom-left puro perde (3º disco Ø1000 em 2000×2000: (500,1500)/(1500,1500)
+ * têm apoio lateral e fecham a grade em 1 chapa; o ponto flutuante (1000,1366)
+ * só vence quando a fileira de baixo está cheia). Retorna {cx,cy} ou null.
  */
 function nContatos(cx, cy, r, placed, effW, effH, margin) {
   let n = 0;
@@ -94,6 +95,19 @@ function nContatos(cx, cy, r, placed, effW, effH, margin) {
   for (const p of placed) {
     if (Math.hypot(cx - p.cx, cy - p.cy) <= r + p.r + margin + 1e-6) n++;
   }
+  return n;
+}
+/**
+ * Nº de APOIOS do ponto: chão + paredes laterais (o TETO não conta).
+ * 0819.2.1: contar o teto como contato fazia o algoritmo escalar cantos altos
+ * ((500,1500) em chapa 2000×Ø1000 = 2 bordas + disco) antes de varrer a largura;
+ * o padrão do nesting é consumir a largura primeiro, como no retangular.
+ */
+function nApoios(cx, cy, r, effW) {
+  let n = 0;
+  if (cx - r <= EPS) n++; // parede esquerda
+  if (cx + r >= effW - EPS) n++; // parede direita
+  if (cy - r <= EPS) n++; // chão (teto de propósito fora)
   return n;
 }
 function placeCircle(r, placed, effW, effH, margin) {
@@ -136,15 +150,17 @@ function placeCircle(r, placed, effW, effH, margin) {
   }
 
   let best = null;
-  let bestScore = null; // [contatos desc, cy asc, cx asc]
+  let bestScore = null; // [apoios desc, cy asc, cx asc, contatos desc]
   for (const c of cands) {
     if (c.cx - r < -EPS || c.cy - r < -EPS) continue;
     if (!dentro(c.cx, c.cy, r, effW, effH)) continue;
     if (colide(c.cx, c.cy, r, placed, margin)) continue;
-    const score = [nContatos(c.cx, c.cy, r, placed, effW, effH, margin), -c.cy, -c.cx];
+    const score = [nApoios(c.cx, c.cy, r, effW), -c.cy, -c.cx,
+      nContatos(c.cx, c.cy, r, placed, effW, effH, margin)];
     if (!best || score[0] > bestScore[0] ||
         (score[0] === bestScore[0] && (score[1] > bestScore[1] ||
-        (score[1] === bestScore[1] && score[2] > bestScore[2])))) {
+        (score[1] === bestScore[1] && (score[2] > bestScore[2] ||
+        (score[2] === bestScore[2] && score[3] > bestScore[3])))))) {
       best = c;
       bestScore = score;
     }
