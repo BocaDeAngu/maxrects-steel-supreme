@@ -80,11 +80,12 @@ function dentro(cx, cy, r, effW, effH) {
  * Candidatos: origem; encostado no chão/parede tangente a 1 colocado;
  * tangente a 2 colocados (interseção de 2 círculos). Seleção: MAIOR nº de
  * APOIOS primeiro (chão + paredes, teto não conta — 0819.2.1), desempate por
- * menor (y, x) e maior nº total de contatos. Apoios antes de contatos mantém
- * a varredura da largura (padrão do nesting) e ainda trava a grade 2×2 que o
- * bottom-left puro perde (3º disco Ø1000 em 2000×2000: (500,1500)/(1500,1500)
- * têm apoio lateral e fecham a grade em 1 chapa; o ponto flutuante (1000,1366)
- * só vence quando a fileira de baixo está cheia). Retorna {cx,cy} ou null.
+ * menor X (preencher a seção transversal/largura em colunas e avançar no
+ * comprimento — 0819.2.2, padrão do nesting), depois menor Y e maior nº total
+ * de contatos. Colunas antes de fileiras mantém o retalho contíguo e ainda trava
+ * a grade 2×2 que o bottom-left puro perde (fecha em colunas: (500,1500) antes
+ * de (1500,500); o ponto flutuante (1000,1366) só vence quando a coluna está
+ * cheia). Retorna {cx,cy} ou null.
  */
 function nContatos(cx, cy, r, placed, effW, effH, margin) {
   let n = 0;
@@ -110,7 +111,16 @@ function nApoios(cx, cy, r, effW) {
   if (cy - r <= EPS) n++; // chão (teto de propósito fora)
   return n;
 }
-function placeCircle(r, placed, effW, effH, margin) {
+/**
+ * modos de seleção (0819.2.2, multi-start determinístico — cada chapa fica
+ * com o melhor dos dois; os modos têm pontos cegos opostos e nenhum peso
+ * linear os separa):
+ * - 'apoio': apoios (chão+paredes, teto fora) > cx > cy > contatos — fecha a
+ *   grade 2×2, mas estica fileiras em mix de diâmetros;
+ * - 'vale': cx > cy > contatos (sem prioridade de apoio) — aninha vales entre
+ *   discos (denso no mix), mas perde a grade 2×2 sozinho.
+ */
+function placeCircle(r, placed, effW, effH, margin, modo) {
   const cands = [{ cx: r, cy: r }];
 
   for (const p of placed) {
@@ -150,35 +160,58 @@ function placeCircle(r, placed, effW, effH, margin) {
   }
 
   let best = null;
-  let bestScore = null; // [apoios desc, cy asc, cx asc, contatos desc]
+  let bestScore = null; // [apoio desc (só modo apoio)] cx asc, cy asc, contatos desc]
   for (const c of cands) {
     if (c.cx - r < -EPS || c.cy - r < -EPS) continue;
     if (!dentro(c.cx, c.cy, r, effW, effH)) continue;
     if (colide(c.cx, c.cy, r, placed, margin)) continue;
-    const score = [nApoios(c.cx, c.cy, r, effW), -c.cy, -c.cx,
-      nContatos(c.cx, c.cy, r, placed, effW, effH, margin)];
-    if (!best || score[0] > bestScore[0] ||
-        (score[0] === bestScore[0] && (score[1] > bestScore[1] ||
-        (score[1] === bestScore[1] && (score[2] > bestScore[2] ||
-        (score[2] === bestScore[2] && score[3] > bestScore[3])))))) {
-      best = c;
-      bestScore = score;
+    const score = modo === 'apoio'
+      ? [nApoios(c.cx, c.cy, r, effW), -c.cx, -c.cy,
+        nContatos(c.cx, c.cy, r, placed, effW, effH, margin)]
+      : [-c.cx, -c.cy,
+        nContatos(c.cx, c.cy, r, placed, effW, effH, margin)];
+    if (!best) { best = c; bestScore = score; continue; }
+    let melhor = false;
+    for (let k = 0; k < score.length; k++) {
+      if (score[k] !== bestScore[k]) { melhor = score[k] > bestScore[k]; break; }
     }
+    if (melhor) { best = c; bestScore = score; }
   }
   return best;
 }
 
 /** Enche UMA chapa (effW × effH) com o pool (ordem desc); retorna {placed, stillRemaining}. */
-function packBin(pool, effW, effH, margin) {
+function packBin(pool, effW, effH, margin, modo) {
   const placed = [];
   const stillRemaining = [];
   for (const c of pool) {
-    const pos = placeCircle(c.r, placed, effW, effH, margin);
+    const pos = placeCircle(c.r, placed, effW, effH, margin, modo);
     if (pos) {
       placed.push({ ...c, cx: pos.cx, cy: pos.cy });
     } else {
       stillRemaining.push(c);
     }
+  }
+  // 0819.2.2: compactação — cada disco tenta um ponto estritamente melhor
+  // (menor cx, desempate menor cy) sem os demais; recupera a folga das
+  // escolhas gulosas sem nunca piorar (só move p/ "melhor"). Guarda de custo:
+  // o passe é O(N·P²) — polidor de chapa pequena (N≤150); acima disso o
+  // greedy+multi-start já decide (1 passe em 500 discos = 3× o greedy, ~14s
+  // perto do timeout do worker).
+  if (placed.length > 150) {return { placed, stillRemaining };}
+  for (let pass = 0; pass < 10; pass++) {
+    let mudou = false;
+    for (let i = 0; i < placed.length; i++) {
+      const atual = placed[i];
+      const resto = placed.slice(0, i).concat(placed.slice(i + 1));
+      const pos = placeCircle(atual.r, resto, effW, effH, margin, modo);
+      if (pos && (pos.cx < atual.cx - EPS ||
+          (Math.abs(pos.cx - atual.cx) <= EPS && pos.cy < atual.cy - EPS))) {
+        placed[i] = { ...atual, cx: pos.cx, cy: pos.cy };
+        mudou = true;
+      }
+    }
+    if (!mudou) break;
   }
   return { placed, stillRemaining };
 }
@@ -285,7 +318,14 @@ function _runCircles(circles, sheetDescriptors, opts) {
     let guard = 0;
     while ((maxSheets === 0 || groupSheets.length < maxSheets) && remaining.length > 0) {
       if (++guard > 10000) throw new Error('Infinite loop detected in circle sheet generation');
-      const { placed, stillRemaining } = packBin(remaining, effW, effH, margin);
+      const tentA = packBin(remaining, effW, effH, margin, 'apoio');
+      const tentB = packBin(remaining, effW, effH, margin, 'vale');
+      const extX = (t) => t.placed.length === 0 ? Infinity
+        : Math.max(...t.placed.map(p => p.cx + p.r));
+      const { placed, stillRemaining } =
+        (tentB.placed.length > tentA.placed.length ||
+          (tentB.placed.length === tentA.placed.length && extX(tentB) < extX(tentA) - EPS))
+          ? tentB : tentA;
       if (placed.length === 0) break;
       const usedArea = placed.reduce((s, p) => s + areaReal(p), 0);
       groupSheets.push({
