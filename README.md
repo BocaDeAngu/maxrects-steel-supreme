@@ -51,7 +51,7 @@ const result = nest(
 | Option | Default | Description |
 |---|---|---|
 | `rotation` | `true` | Allow 90° rotation |
-| `sheetOrder` | `'asc-area'` | Multi-sheet group processing order: `'asc-area'` (smaller/cheapest first — minimizes total sheet area) or `'desc-area'` (consume large sheets first) |
+| `sheetOrder` | `'asc-area'` | Area tie-break (after `prioridade`): `'asc-area'` (smaller/cheapest first — minimizes total sheet area) or `'desc-area'` (consume large sheets first) |
 | `margin` | `0` | Gap between pieces (mm) |
 | `lookAhead` | `1` | Look-ahead depth (0 = greedy) |
 | `maxSheets` | `0` | Max sheets for this sheet group (0 = unlimited). **Upper bound** — the algorithm stops as soon as pieces are exhausted (`remaining.length === 0`). It does NOT recycle pieces to fill all `maxSheets` sheets. |
@@ -176,7 +176,7 @@ All parameters below are optional unless marked as required.
 | Opt | Type | Default | Description |
 |-----|------|---------|-------------|
 | `rotation` | `boolean` | `true` | Allow 90° rotation |
-| `sheetOrder` | `string` | `'asc-area'` | Multi-sheet group processing order: `'asc-area'` (smaller/cheapest first — minimizes total sheet area) or `'desc-area'` (consume large sheets first) |
+| `sheetOrder` | `string` | `'asc-area'` | Area tie-break (after `prioridade`): `'asc-area'` (smaller/cheapest first — minimizes total sheet area) or `'desc-area'` (consume large sheets first) |
 | `margin` | `number` | `0` | Gap between pieces (mm) |
 | `borda_mm` | `number` | `0` | Border deducted from each sheet edge (mm) |
 | `lookAhead` | `number` | `1` without `estrategia`; strategy default when `estrategia` is set | Look-ahead depth for the greedy path (0 = greedy). Explicit `opts.lookAhead` overrides the selected strategy default |
@@ -200,7 +200,7 @@ All parameters below are optional unless marked as required.
 
 ### Multi-sheet descriptors
 
-When calling `nest(pieces, sheets, opts)`, sheets are processed in **area-ascending order** (smallest/cheapest first) by default — the greedy that minimizes total sheet area/cost. Pieces allocated to an earlier group are removed from later ones. Pieces that don't match a group's espessura/material filter are deferred, not lost. Override with `opts.sheetOrder: 'desc-area'` to consume large sheets first.
+When calling `nest(pieces, sheets, opts)`, sheets are processed by **`prioridade`** first (1–10, lower first, missing = 5 neutral), then by area (`sheetOrder`: ascending default). All-neutral = area-ascending (historic behavior). Pieces allocated to an earlier group are removed from later ones. Pieces that don't match a group's espessura/material filter are deferred, not lost. Override with `opts.sheetOrder: 'desc-area'` to consume large sheets first.
 
 Each sheet descriptor supports:
 
@@ -209,6 +209,7 @@ Each sheet descriptor supports:
 | `width` | `number` | required | Sheet width (mm) |
 | `height` | `number` | required | Sheet height (mm) |
 | `count` | `number` | `0` | Max copies for this sheet size (0 = unlimited) |
+| `prioridade` | `number` | `5` | User-chosen consumption priority 1–10 (lower = earlier). Missing = 5 = neutral. Primary sort key — area (`sheetOrder`) only breaks ties |
 | `espessura_mm` | `number` | `opts.sheetEspessura` | Sheet thickness — used by filter |
 | `material` | `string` | `opts.sheetMaterial` | Sheet material — used by filter |
 

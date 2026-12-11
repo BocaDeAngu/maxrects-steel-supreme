@@ -1087,8 +1087,10 @@ function _calcVoidRects(freeRects, bbW, bbH) {
  * Two calling conventions:
  *
  * 1. Multi-sheet (new):  nest(pieces, sheetsArray, opts)
- *    @param {Array}  sheetsArray - [{ width, height, count? }, ...]
- *      Sheets are processed in `sheetOrder` (default area-ascending = smallest first).
+ *    @param {Array}  sheetsArray - [{ width, height, count?, prioridade? }, ...]
+ *      Sheets are processed by `prioridade` first (1-10, lower = earlier;
+ *      missing = 5 = neutral), then by `sheetOrder` (default area-ascending =
+ *      smallest first). Neutro total = área asc = comportamento histórico.
  *      `count` is the number of physical sheets of this size (0 = unlimited).
  *      Pieces allocated in earlier sheet groups are removed from later ones.
  *      Pieces incompatible with a group's espessura/material filter are DEFERRED
@@ -1102,7 +1104,7 @@ function _calcVoidRects(freeRects, bbW, bbH) {
  * @param {number|object} [sheetH] - Sheet height (mm) or options object (when sheetW is array)
  * @param {object} [opts]
  * @param {boolean} [opts.rotation=true]     - Allow 90° rotation
- * @param {string}  [opts.sheetOrder='asc-area'] - Sheet group processing order: 'asc-area' (smaller/cheaper first, default) | 'desc-area'
+ * @param {string}  [opts.sheetOrder='asc-area'] - Area tie-break direction: 'asc-area' (smaller/cheaper first, default) | 'desc-area'. Only breaks prioridade ties.
  * @param {number}  [opts.margin=0]          - Gap between pieces in mm
  * @param {number}  [opts.lookAhead=1]       - Look-ahead depth (0 = greedy)
  * @param {number}  [opts.maxSheets=0]       - Max sheets in legacy mode (0 = unlimited). Ignored in multi-sheet mode.
@@ -1224,11 +1226,14 @@ function _run(pieces, sheetDescriptors, opts) {
     };
   }
 
-  // ── Sort sheets by area — default ASCENDING (smallest/cheapest first) ──
-  // sheetOrder: 'asc-area' (padrão) | 'desc-area'. Na dúvida: menor chapa
-  // primeiro minimiza área/custo usados; 'desc-area' consome estoque grande.
+  // ── Sort sheets by prioridade, then area — default ASCENDING (smallest/cheapest first) ──
+  // prioridade: 1-10 escolhida pelo usuário (menor = consome antes), ausente = 5
+  // (neutro → empate total = área asc = comportamento histórico). sheetOrder:
+  // 'asc-area' (padrão) | 'desc-area' decide só o desempate por área.
   const sheetOrder = opts.sheetOrder === 'desc-area' ? -1 : 1;
   const sortedSheets = [...sheetDescriptors].sort((a, b) => {
+    const pa = (a.prioridade ?? 5) - (b.prioridade ?? 5);
+    if (pa !== 0) return pa;
     const aa = (a.boundingWidth || a.width) * (a.boundingHeight || a.height);
     const bb = (b.boundingWidth || b.width) * (b.boundingHeight || b.height);
     return (aa - bb) * sheetOrder;
